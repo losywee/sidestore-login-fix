@@ -16,6 +16,34 @@ if ! grep -q '"capp"' Dependencies/SideSign/Sources/DeveloperPortal/Authenticati
   git -C Dependencies/SideSign diff "$BASE" "$PR14" | git -C Dependencies/SideSign apply --3way
 fi
 
+# -20970 (iloader 2.4.9 指纹对齐): 仅替换三处身份字段，不动 UA 里的 (com.apple.dt.Xcode/...) 与 DeveloperServices.userAgent
+python3 - <<'PY'
+from pathlib import Path
+
+root = Path("Dependencies/SideSign/Sources")
+changed = 0
+for path in sorted(root.rglob("*.swift")):
+    orig = path.read_text()
+    lines = []
+    for line in orig.splitlines(keepends=True):
+        new_line = line
+        if "C02000000000" in new_line:
+            new_line = new_line.replace("C02000000000", "C02000010000")
+        if '"com.apple.dt.Xcode"' in new_line:
+            new_line = new_line.replace('"com.apple.dt.Xcode"', '"me.nabdev.isideload"')
+        if any(k in new_line for k in ("X-Apple-Client-App-Name", "clientAppName", '"capp"')):
+            new_line = new_line.replace('"Xcode"', '"isideload"')
+        if new_line != line:
+            print(f"[patch-20970] {path}: {line.strip()}  -->  {new_line.strip()}")
+            changed += 1
+        lines.append(new_line)
+    if lines and "".join(lines) != orig:
+        path.write_text("".join(lines))
+
+assert changed > 0, "未匹配到任何需要替换的字段，请检查 SideSign 源码"
+print(f"[patch-20970] 共替换 {changed} 处")
+PY
+
 # -29004: reintentar con una identidad nueva
 python3 - <<'PY'
 def cambiar(ruta, viejo, nuevo):
